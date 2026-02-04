@@ -1,11 +1,16 @@
-import org.gradle.jvm.toolchain.JavaLanguageVersion
-import org.jetbrains.gradle.ext.settings
 import org.jetbrains.gradle.ext.Application
 import org.jetbrains.gradle.ext.runConfigurations
+import org.jetbrains.gradle.ext.settings
 
 plugins {
     java
+    kotlin("jvm") version "2.3.0"
+
     id("org.jetbrains.gradle.plugin.idea-ext") version "1.4"
+}
+
+repositories {
+    mavenCentral()
 }
 
 val version         = properties["version"] as String
@@ -31,9 +36,17 @@ if (!file(hytaleServerHome).exists()) {
     """.trimIndent())
 }
 
-java {
-    toolchain {
-        languageVersion.set(JavaLanguageVersion.of(javaVersion))
+if (isKotlinProject()) {
+    println("Detected Kotlin files, configuring Kotlin JVM toolchain with version $javaVersion")
+    kotlin {
+        jvmToolchain(javaVersion)
+    }
+} else {
+    println("Configuring Java toolchain with version $javaVersion")
+    java {
+        toolchain {
+            languageVersion.set(JavaLanguageVersion.of(javaVersion))
+        }
     }
 }
 
@@ -78,4 +91,19 @@ tasks.processResources {
     filesMatching("manifest.json") {
         expand(expandProps)
     }
+}
+
+fun isKotlinProject(): Boolean {
+    return containsFileEndingWith(File("src"), ".kt")
+}
+
+fun containsFileEndingWith(file: File, extension: String): Boolean {
+    if (file.isDirectory) {
+        for (subfile in file.list())
+            if (containsFileEndingWith(file.resolve(subfile), extension))
+                return true
+    } else if (file.isFile) {
+        return file.name.endsWith(extension)
+    }
+    return false
 }
