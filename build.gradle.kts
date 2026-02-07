@@ -36,6 +36,8 @@ if (!file(hytaleServerHome).exists()) {
     """.trimIndent())
 }
 
+val serverJar = file("$hytaleServerHome/Server/HytaleServer.jar")
+
 if (isKotlinProject()) {
     println("Detected Kotlin files, configuring Kotlin JVM toolchain with version $javaVersion")
     kotlin {
@@ -50,8 +52,47 @@ if (isKotlinProject()) {
     }
 }
 
+val decompilerCfr: Configuration by configurations.creating
+val decompilerVineFlower: Configuration by configurations.creating
+
 dependencies {
-    implementation(files("$hytaleServerHome/Server/HytaleServer.jar"))
+    implementation(files(serverJar))
+
+    decompilerCfr("org.benf:cfr:0.152")
+    decompilerVineFlower("org.vineflower:vineflower:1.10.1")
+}
+
+val generatedSourcesDest = file("${layout.buildDirectory.get()}/decompiled/HytaleServer-sources")
+val genSourcesWithCfr by tasks.registering(JavaExec::class) {
+    group = "hytale"
+    description = "Decompile HytaleServer using CFR"
+
+    decompile(
+        inputFile = serverJar,
+        outputDir = generatedSourcesDest,
+        classpath = configurations["decompilerCfr"],
+        decompilerMainClass = "org.benf.cfr.reader.Main",
+        args = listOf(
+            serverJar.absolutePath,
+            "--outputdir", generatedSourcesDest.absolutePath
+        )
+    )
+}
+
+val genSourcesWithVineFlower by tasks.registering(JavaExec::class) {
+    group = "hytale"
+    description = "Decompile HytaleServer using VineFlower"
+
+    decompile(
+        inputFile = serverJar,
+        outputDir = generatedSourcesDest,
+        classpath = configurations["decompilerVineFlower"],
+        decompilerMainClass = "org.jetbrains.java.decompiler.main.decompiler.ConsoleDecompiler",
+        args = listOf(
+            serverJar.absolutePath,
+            generatedSourcesDest.absolutePath
+        )
+    )
 }
 
 val serverRunDir = file("$projectDir/run")
@@ -91,6 +132,25 @@ tasks.processResources {
     filesMatching("manifest.json") {
         expand(expandProps)
     }
+}
+
+fun JavaExec.decompile(
+    inputFile: File, outputDir: File,
+    classpath: FileCollection,
+    decompilerMainClass: String, args: List<String>
+) {
+    doFirst {
+        outputDir.deleteRecursively()
+        outputDir.mkdirs()
+    }
+
+    inputs.file(inputFile)
+    outputs.dir(outputDir)
+
+    this.classpath = classpath
+
+    mainClass.set(decompilerMainClass)
+    this.args = args
 }
 
 fun isKotlinProject(): Boolean {
